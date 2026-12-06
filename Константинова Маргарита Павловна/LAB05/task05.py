@@ -3,7 +3,6 @@
 import argparse
 import secrets
 import string
-from pathlib import Path
 from typing import Final
 
 MINIMALNAYA_DLINA_PAROLYA: Final[int] = 8
@@ -14,35 +13,34 @@ MINIMALNOE_KOLICHESTVO_PAROLEI: Final[int] = 1
 KODIROVKA_FAILOV: Final[str] = "utf-8"
 REZHIM_DOZAPISI: Final[str] = "a"
 KONETS_STROKI: Final[str] = "\n"
+PUSTOI_RAZDELITEL: Final[str] = ""
 OPISANIE_PROGRAMMY: Final[str] = "Генерирует случайные пароли заданной длины."
-EPILOG_SPRAVKI: Final[str] = (
+EPILOG_SPRAVKI: Final[str] = \
     "Пароль никому не сообщайте, даже программе, что его придумала."
-)
-SOOBSHCHENIE_PUSTOGO_ALFAVITA: Final[str] = (
-    "после исключения символов не осталось ни одного символа, "
+SOOBSHCHENIE_PUSTOGO_ALFAVITA: Final[str] = \
+    "после исключения символов не осталось ни одного символа, " \
     "из пустоты пароль не вырастить"
-)
-STROKA_HODA_RABOTY: Final[str] = (
+STROKA_HODA_RABOTY: Final[str] = \
     "Придумываю пароли, всем отвернуться и не подглядывать..."
-)
 
 
 class GeneratsiyaNevozmozhnaError(Exception):
     """Исключение: после исключения символов паролю не из чего собраться."""
 
 
-class ArgumentyGeneratora(argparse.Namespace):
-    """Типизированный набор аргументов командной строки."""
-
-    dlina: int
-    kolichestvo: int
-    bez_tsifr: bool
-    bez_spetssimvolov: bool
-    fail: Path | None
-
-
 def proverit_dlinu(tekst_dliny: str) -> int:
-    """Преобразует текст в длину пароля, допустимо от 8 до 64."""
+    """Преобразует текст из командной строки в длину пароля.
+
+    Args:
+        tekst_dliny: Значение аргумента --dlina в виде строки.
+
+    Returns:
+        Целое число от MINIMALNAYA_DLINA_PAROLYA до MAKSIMALNAYA_DLINA_PAROLYA.
+
+    Raises:
+        argparse.ArgumentTypeError: Если строка не является целым числом
+            или число выходит за допустимый диапазон.
+    """
     try:
         dlina_chislo = int(tekst_dliny)
     except ValueError:
@@ -50,9 +48,7 @@ def proverit_dlinu(tekst_dliny: str) -> int:
             f"длина должна быть целым числом, а вы ввели: {tekst_dliny}, "
             "пароли дробной длины пока никто не придумал"
         ) from None
-    if not (
-        MINIMALNAYA_DLINA_PAROLYA <= dlina_chislo <= MAKSIMALNAYA_DLINA_PAROLYA
-    ):
+    if not MINIMALNAYA_DLINA_PAROLYA <= dlina_chislo <= MAKSIMALNAYA_DLINA_PAROLYA:
         raise argparse.ArgumentTypeError(
             f"длина пароля должна быть от {MINIMALNAYA_DLINA_PAROLYA} "
             f"до {MAKSIMALNAYA_DLINA_PAROLYA}, а вы ввели: {dlina_chislo}, "
@@ -62,7 +58,18 @@ def proverit_dlinu(tekst_dliny: str) -> int:
 
 
 def proverit_kolichestvo(tekst_kolichestva: str) -> int:
-    """Преобразует текст в количество паролей, не меньшее единицы."""
+    """Преобразует текст из командной строки в количество паролей.
+
+    Args:
+        tekst_kolichestva: Значение аргумента --kolichestvo в виде строки.
+
+    Returns:
+        Целое число, не меньшее MINIMALNOE_KOLICHESTVO_PAROLEI.
+
+    Raises:
+        argparse.ArgumentTypeError: Если строка не является целым числом
+            или число меньше допустимого минимума.
+    """
     try:
         kolichestvo_chislo = int(tekst_kolichestva)
     except ValueError:
@@ -83,7 +90,18 @@ def proverit_kolichestvo(tekst_kolichestva: str) -> int:
 def sobrat_gruppy_simvolov(
     isklyuchit_tsifry: bool, isklyuchit_spetssimvoly: bool
 ) -> list[str]:
-    """Собирает группы символов, оставшиеся после исключений."""
+    """Собирает группы символов, оставшиеся после исключений.
+
+    Args:
+        isklyuchit_tsifry: Не включать цифры в пароль.
+        isklyuchit_spetssimvoly: Не включать специальные символы в пароль.
+
+    Returns:
+        Список групп символов, каждая группа это строка из подходящих символов.
+
+    Raises:
+        GeneratsiyaNevozmozhnaError: Если ни одной группы не осталось.
+    """
     ostavshiesya_gruppy = [string.ascii_lowercase, string.ascii_uppercase]
     if not isklyuchit_tsifry:
         ostavshiesya_gruppy.append(string.digits)
@@ -95,24 +113,35 @@ def sobrat_gruppy_simvolov(
 
 
 def sgenerirovat_parol(dlina_parolya: int, dostupnye_gruppy: list[str]) -> str:
-    """Генерирует пароль, в котором есть символ из каждой группы."""
-    vse_simvoly = "".join(dostupnye_gruppy)
+    """Генерирует пароль, в котором есть символ из каждой группы.
+
+    Args:
+        dlina_parolya: Нужная длина пароля.
+        dostupnye_gruppy: Группы символов, из которых собирается пароль.
+
+    Returns:
+        Случайный пароль указанной длины.
+    """
+    vse_simvoly = PUSTOI_RAZDELITEL.join(dostupnye_gruppy)
     simvoly_parolya = [secrets.choice(gruppa) for gruppa in dostupnye_gruppy]
-    simvoly_parolya += [
-        secrets.choice(vse_simvoly)
-        for _ in range(dlina_parolya - len(simvoly_parolya))
-    ]
-    secrets.SystemRandom().shuffle(simvoly_parolya)
-    return "".join(simvoly_parolya)
+    chislo_dobavok = dlina_parolya - len(simvoly_parolya)
+    simvoly_parolya += [secrets.choice(vse_simvoly) for _ in range(chislo_dobavok)]
+    generator_peremeshivaniya = secrets.SystemRandom()
+    generator_peremeshivaniya.shuffle(simvoly_parolya)
+    return PUSTOI_RAZDELITEL.join(simvoly_parolya)
 
 
-def dopisat_paroli(put_k_failu: Path, spisok_paroley: list[str]) -> None:
-    """Дописывает пароли в конец файла по одному в строке."""
-    with put_k_failu.open(
-        REZHIM_DOZAPISI, encoding=KODIROVKA_FAILOV
-    ) as potok_paroley:
-        for parol_dlya_zapisi in spisok_paroley:
-            potok_paroley.write(f"{parol_dlya_zapisi}{KONETS_STROKI}")
+def dopisat_paroli(put_k_failu: str, spisok_paroley: list[str]) -> None:
+    """Дописывает пароли в конец файла по одному в строке.
+
+    Args:
+        put_k_failu: Путь к файлу. Если файла нет, он будет создан.
+        spisok_paroley: Пароли, которые нужно дописать.
+    """
+    with open(put_k_failu, REZHIM_DOZAPISI, encoding=KODIROVKA_FAILOV) as potok_paroley:
+        potok_paroley.writelines(
+            f"{parol_dlya_zapisi}{KONETS_STROKI}" for parol_dlya_zapisi in spisok_paroley
+        )
 
 
 if __name__ == "__main__":
@@ -124,7 +153,8 @@ if __name__ == "__main__":
         "--dlina",
         type=proverit_dlinu,
         default=DLINA_PO_UMOLCHANIYU,
-        help="длина пароля, от 8 до 64",
+        help=f"длина пароля, от {MINIMALNAYA_DLINA_PAROLYA} "
+        f"до {MAKSIMALNAYA_DLINA_PAROLYA}",
     )
     parser.add_argument(
         "--kolichestvo",
@@ -144,16 +174,16 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--fail",
-        type=Path,
         help="файл, в конец которого дописываются пароли",
     )
-    argumenty = parser.parse_args(namespace=ArgumentyGeneratora())
+    argumenty = parser.parse_args()
     try:
         gruppy = sobrat_gruppy_simvolov(
             argumenty.bez_tsifr, argumenty.bez_spetssimvolov
         )
     except GeneratsiyaNevozmozhnaError as oshibka:
-        parser.error(str(oshibka))
+        tekst_oshibki = str(oshibka)
+        parser.error(tekst_oshibki)
     print(STROKA_HODA_RABOTY)
     paroli = [
         sgenerirovat_parol(argumenty.dlina, gruppy)

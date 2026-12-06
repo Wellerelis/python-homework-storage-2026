@@ -2,7 +2,6 @@
 
 import argparse
 from collections.abc import Callable
-from pathlib import Path
 from typing import Final
 
 SLOZHENIE: Final[str] = "add"
@@ -26,33 +25,31 @@ TOCHNOST_PO_UMOLCHANIYU: Final[int] = 2
 KODIROVKA_FAILOV: Final[str] = "utf-8"
 REZHIM_DOZAPISI: Final[str] = "a"
 KONETS_STROKI: Final[str] = "\n"
-OPISANIE_PROGRAMMY: Final[str] = (
-    "Выполняет арифметическую операцию над двумя числами."
-)
-EPILOG_SPRAVKI: Final[str] = (
-    "Делить на ноль нельзя: математика против, программа тоже."
-)
-SOOBSHCHENIE_DELENIE_NA_NOL: Final[str] = (
-    "делить на ноль нельзя, математики такого не прощают, "
+RAZDELITEL_SPISKA: Final[str] = ", "
+OPISANIE_PROGRAMMY: Final[str] = "Выполняет арифметическую операцию над двумя числами."
+EPILOG_SPRAVKI: Final[str] = "Делить на ноль нельзя: математика против, программа тоже."
+SOOBSHCHENIE_DELENIE_NA_NOL: Final[str] = \
+    "делить на ноль нельзя, математики такого не прощают, " \
     "а программа тем более: укажите y не равным нулю"
-)
-STROKA_HODA_RABOTY: Final[str] = (
-    "Считаю, не отвлекайте, у меня тут арифметика..."
-)
-
-
-class ArgumentyKalkulyatora(argparse.Namespace):
-    """Типизированный набор аргументов командной строки."""
-
-    x: float
-    y: float
-    operatsiya: str | None
-    tochnost: int
-    fail: Path | None
+SOOBSHCHENIE_FAIL_BEZ_OPERATSII: Final[str] = \
+    "сохранять в файл нечего, потому что операция не указана, " \
+    "добавьте --operatsiya, и результат обязательно найдется"
+STROKA_HODA_RABOTY: Final[str] = "Считаю, не отвлекайте, у меня тут арифметика..."
 
 
 def proverit_tochnost(tekst_tochnosti: str) -> int:
-    """Преобразует текст в количество знаков, не меньшее нуля."""
+    """Преобразует текст из командной строки в количество знаков после запятой.
+
+    Args:
+        tekst_tochnosti: Значение аргумента --tochnost в виде строки.
+
+    Returns:
+        Целое число знаков после запятой, не меньшее MINIMALNAYA_TOCHNOST.
+
+    Raises:
+        argparse.ArgumentTypeError: Если строка не является целым числом
+            или число меньше допустимого минимума.
+    """
     try:
         chislo_znakov = int(tekst_tochnosti)
     except ValueError:
@@ -69,11 +66,23 @@ def proverit_tochnost(tekst_tochnosti: str) -> int:
 
 
 def proverit_operatsiyu(tekst_operatsii: str) -> str:
-    """Проверяет, что операция одна из допустимых: add, sub, mul или div."""
+    """Проверяет, что операция допустимая, и сообщает об ошибке понятным текстом.
+
+    Args:
+        tekst_operatsii: Значение аргумента --operatsiya в виде строки.
+
+    Returns:
+        Та же строка, если она есть среди ключей словаря OPERATSII.
+
+    Raises:
+        argparse.ArgumentTypeError: Если такой операции не существует.
+    """
     if tekst_operatsii not in OPERATSII:
+        spisok_operatsii = RAZDELITEL_SPISKA.join(OPERATSII)
         raise argparse.ArgumentTypeError(
-            f"операции '{tekst_operatsii}' не существует, выберите одну из: "
-            f"{', '.join(OPERATSII)}, фантазия в арифметике не приветствуется"
+            f"операции '{tekst_operatsii}' не существует, "
+            f"выберите одну из: {spisok_operatsii}, "
+            "фантазия в арифметике не приветствуется"
         )
     return tekst_operatsii
 
@@ -84,19 +93,35 @@ def vypolnit_operatsiyu(
     vtoroe_chislo: float,
     znakov_posle_zapyatoi: int,
 ) -> str:
-    """Возвращает строку с выражением и его результатом нужной точности."""
+    """Выполняет арифметическую операцию и оформляет ее в виде строки.
+
+    Args:
+        nazvanie_operatsii: Ключ операции из словаря OPERATSII: add, sub, mul или div.
+        pervoe_chislo: Первый операнд.
+        vtoroe_chislo: Второй операнд.
+        znakov_posle_zapyatoi: Сколько знаков после запятой оставить в результате.
+
+    Returns:
+        Строка вида "2.0 + 3.0 = 5.00" с выражением и результатом.
+
+    Raises:
+        ZeroDivisionError: Если выполняется деление и второй операнд равен нулю.
+    """
     rezultat = OPERATSII[nazvanie_operatsii](pervoe_chislo, vtoroe_chislo)
     simvol = SIMVOLY_OPERATSII[nazvanie_operatsii]
-    return (
-        f"{pervoe_chislo} {simvol} {vtoroe_chislo} = "
+    return f"{pervoe_chislo} {simvol} {vtoroe_chislo} = " \
         f"{rezultat:.{znakov_posle_zapyatoi}f}"
-    )
 
 
-def dopisat_v_istoriyu(put_k_istorii: Path, stroka_zapisi: str) -> None:
-    """Дописывает строку в конец файла истории, не трогая прежние записи."""
-    with put_k_istorii.open(
-        REZHIM_DOZAPISI, encoding=KODIROVKA_FAILOV
+def dopisat_v_istoriyu(put_k_istorii: str, stroka_zapisi: str) -> None:
+    """Дописывает строку в конец файла истории, не трогая прежние записи.
+
+    Args:
+        put_k_istorii: Путь к файлу истории. Если файла нет, он будет создан.
+        stroka_zapisi: Строка, которую нужно дописать, без символа конца строки.
+    """
+    with open(
+        put_k_istorii, REZHIM_DOZAPISI, encoding=KODIROVKA_FAILOV
     ) as potok_istorii:
         potok_istorii.write(f"{stroka_zapisi}{KONETS_STROKI}")
 
@@ -122,15 +147,11 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--fail",
-        type=Path,
         help="файл, в конец которого дописывается результат операции",
     )
-    argumenty = parser.parse_args(namespace=ArgumentyKalkulyatora())
+    argumenty = parser.parse_args()
     if argumenty.operatsiya is None and argumenty.fail is not None:
-        parser.error(
-            "сохранять в файл нечего, потому что операция не указана, "
-            "добавьте --operatsiya, и результат обязательно найдется"
-        )
+        parser.error(SOOBSHCHENIE_FAIL_BEZ_OPERATSII)
     if argumenty.operatsiya is None:
         print(argumenty.x, argumenty.y)
     else:

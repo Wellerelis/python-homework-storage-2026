@@ -6,24 +6,28 @@ from typing import Final
 MINIMALNYI_VOZRAST: Final[int] = 0
 MAKSIMALNYI_VOZRAST: Final[int] = 120
 PRIVETSTVIE: Final[str] = "Уважаемый(ая)"
-OPISANIE_PROGRAMMY: Final[str] = (
-    "Выводит имя пользователя, при желании с возрастом."
-)
-EPILOG_SPRAVKI: Final[str] = (
-    "Возраст от 0 до 120: дальше программа вам не поверит."
-)
-
-
-class ArgumentyPolzovatelya(argparse.Namespace):
-    """Типизированный набор аргументов командной строки."""
-
-    imya: str
-    vozrast: int | None
-    privetstvie: bool
+PODPIS_VOZRASTA: Final[str] = ", возраст: "
+PROBEL: Final[str] = " "
+OPISANIE_PROGRAMMY: Final[str] = "Выводит имя пользователя, при желании с возрастом."
+EPILOG_SPRAVKI: Final[str] = \
+    f"Возраст от {MINIMALNYI_VOZRAST} до {MAKSIMALNYI_VOZRAST}: " \
+    "дальше программа вам не поверит."
 
 
 def proverit_vozrast(tekst_vozrasta: str) -> int:
-    """Преобразует текст в возраст, допустимый диапазон от 0 до 120."""
+    """Преобразует текст из командной строки в возраст и проверяет его диапазон.
+
+    Args:
+        tekst_vozrasta: Значение аргумента --vozrast в виде строки.
+
+    Returns:
+        Возраст в виде целого числа от MINIMALNYI_VOZRAST до MAKSIMALNYI_VOZRAST.
+
+    Raises:
+        argparse.ArgumentTypeError: Если строка не является целым числом
+            или число выходит за допустимый диапазон. argparse сам превращает
+            это исключение в сообщение об ошибке и завершает программу с кодом 2.
+    """
     try:
         vozrast_chislo = int(tekst_vozrasta)
     except ValueError:
@@ -45,12 +49,21 @@ def sobrat_soobshchenie(
     vozrast_gostya: int | None,
     nuzhno_privetstvie: bool,
 ) -> str:
-    """Собирает строку с именем, возрастом при наличии и приветствием."""
+    """Собирает строку с именем, возрастом при наличии и приветствием.
+
+    Args:
+        imya_gostya: Имя пользователя.
+        vozrast_gostya: Возраст пользователя или None, если он не указан.
+        nuzhno_privetstvie: Нужно ли начинать строку со слов PRIVETSTVIE.
+
+    Returns:
+        Готовая строка для вывода на экран.
+    """
     soobshchenie = imya_gostya
     if vozrast_gostya is not None:
-        soobshchenie = f"{soobshchenie}, возраст: {vozrast_gostya}"
+        soobshchenie = f"{soobshchenie}{PODPIS_VOZRASTA}{vozrast_gostya}"
     if nuzhno_privetstvie:
-        soobshchenie = f"{PRIVETSTVIE} {soobshchenie}"
+        soobshchenie = f"{PRIVETSTVIE}{PROBEL}{soobshchenie}"
     return soobshchenie
 
 
@@ -63,16 +76,15 @@ if __name__ == "__main__":
     parser.add_argument(
         "--vozrast",
         type=proverit_vozrast,
-        help="возраст, целое число от 0 до 120",
+        help=f"возраст, целое число от {MINIMALNYI_VOZRAST} до {MAKSIMALNYI_VOZRAST}",
     )
     parser.add_argument(
         "--privetstvie",
         action="store_true",
         help="начать вывод со слов «Уважаемый(ая)»",
     )
-    argumenty = parser.parse_args(namespace=ArgumentyPolzovatelya())
-    print(
-        sobrat_soobshchenie(
-            argumenty.imya, argumenty.vozrast, argumenty.privetstvie
-        )
+    argumenty = parser.parse_args()
+    itogovoe_soobshchenie = sobrat_soobshchenie(
+        argumenty.imya, argumenty.vozrast, argumenty.privetstvie
     )
+    print(itogovoe_soobshchenie)
