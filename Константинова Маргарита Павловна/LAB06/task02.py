@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
+"""Поиск строк файла, в которых встречается заданное слово.
+
+Слово ищется целиком и без учета регистра. Найденные строки записываются
+в выходной файл, а если он не указан, печатаются в терминал. В конце
+выводится количество найденных строк.
+
+Пример запуска:
+    ./task02.py кот --vkhodnoi-fail tekst.txt --vykhodnoi-fail koty.txt
+"""
 
 import argparse
 import re
-from pathlib import Path
 from typing import Final
 
 PATTERN_ODNOGO_SLOVA: Final[re.Pattern[str]] = re.compile(r"\S+")
+"""Одно слово: один или больше символов подряд без пробелов."""
 KODIROVKA_FAILOV: Final[str] = "utf-8"
+REZHIM_ZAPISI: Final[str] = "w"
 KONETS_STROKI: Final[str] = "\n"
-OPISANIE_PROGRAMMY: Final[str] = (
-    "Находит в файле строки, в которых встречается слово."
-)
+OPISANIE_PROGRAMMY: Final[str] = "Находит в файле строки, в которых встречается слово."
 EPILOG_SPRAVKI: Final[str] = (
     "Регистр не важен: КОТ, кот и КоТ для программы одно и то же животное."
 )
@@ -19,16 +27,18 @@ STROKA_HODA_RABOTY: Final[str] = (
 )
 
 
-class ArgumentyPoiskaSlova(argparse.Namespace):
-    """Типизированный набор аргументов командной строки."""
-
-    slovo: str
-    vkhodnoi_fail: Path
-    vykhodnoi_fail: Path | None
-
-
 def proverit_slovo(tekst_slova: str) -> str:
-    """Проверяет, что передано ровно одно слово без пробелов."""
+    """Проверяет, что передано ровно одно слово без пробелов.
+
+    Args:
+        tekst_slova: Слово из командной строки.
+
+    Returns:
+        То же слово без изменений, если проверка пройдена.
+
+    Raises:
+        argparse.ArgumentTypeError: Если строка пустая или в ней есть пробелы.
+    """
     if PATTERN_ODNOGO_SLOVA.fullmatch(tekst_slova) is None:
         raise argparse.ArgumentTypeError(
             "нужно ровно одно слово без пробелов, "
@@ -41,7 +51,15 @@ def proverit_slovo(tekst_slova: str) -> str:
 def otobrat_stroki_so_slovom(
     tekst_faila: str, iskomoe_slovo: str
 ) -> list[str]:
-    """Возвращает строки, где слово стоит целиком, без учета регистра."""
+    """Возвращает строки, где слово стоит целиком, без учета регистра.
+
+    Args:
+        tekst_faila: Текст, разбиваемый на строки.
+        iskomoe_slovo: Слово, которое нужно найти.
+
+    Returns:
+        Список строк текста, содержащих слово, в исходном порядке.
+    """
     pattern_slova = re.compile(
         rf"(?<!\w){re.escape(iskomoe_slovo)}(?!\w)", re.IGNORECASE
     )
@@ -52,12 +70,21 @@ def otobrat_stroki_so_slovom(
     ]
 
 
-def zapisat_stroki(put_vyvoda: Path, spisok_strok: list[str]) -> None:
-    """Записывает строки в файл, каждую с новой строки."""
-    put_vyvoda.write_text(
-        "".join(f"{zapis}{KONETS_STROKI}" for zapis in spisok_strok),
-        encoding=KODIROVKA_FAILOV,
-    )
+def zapisat_stroki(put_vyvoda: str, spisok_strok: list[str]) -> None:
+    """Записывает строки в файл, каждую с новой строки.
+
+    Args:
+        put_vyvoda: Путь к выходному файлу.
+        spisok_strok: Строки, которые нужно записать.
+
+    Raises:
+        FileNotFoundError: Если папки для выходного файла не существует.
+    """
+    tekst_zapisi = "".join(f"{zapis}{KONETS_STROKI}" for zapis in spisok_strok)
+    with open(
+        put_vyvoda, REZHIM_ZAPISI, encoding=KODIROVKA_FAILOV
+    ) as potok_zapisi:
+        potok_zapisi.write(tekst_zapisi)
 
 
 if __name__ == "__main__":
@@ -72,39 +99,40 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--vkhodnoi-fail",
-        type=Path,
         required=True,
         help="файл, в котором ищется слово",
     )
     parser.add_argument(
         "--vykhodnoi-fail",
-        type=Path,
         help="файл для найденных строк, без него вывод идет в терминал",
     )
-    argumenty = parser.parse_args(namespace=ArgumentyPoiskaSlova())
-    if not argumenty.vkhodnoi_fail.is_file():
+    argumenty = parser.parse_args()
+    try:
+        with open(
+            argumenty.vkhodnoi_fail, encoding=KODIROVKA_FAILOV
+        ) as potok_chteniya:
+            soderzhimoe = potok_chteniya.read()
+    except (FileNotFoundError, IsADirectoryError):
         parser.error(
             f"входной файл не найден: {argumenty.vkhodnoi_fail}, "
             "в пустоте слова не водятся"
         )
-    if (
-        argumenty.vykhodnoi_fail is not None
-        and not argumenty.vykhodnoi_fail.parent.is_dir()
-    ):
-        parser.error(
-            f"папки {argumenty.vykhodnoi_fail.parent} не существует, "
-            "найденные строки останутся бездомными"
-        )
     print(STROKA_HODA_RABOTY)
     naidennye_stroki = otobrat_stroki_so_slovom(
-        argumenty.vkhodnoi_fail.read_text(encoding=KODIROVKA_FAILOV),
+        soderzhimoe,
         argumenty.slovo,
     )
     if argumenty.vykhodnoi_fail is None:
         for stroka_vyvoda in naidennye_stroki:
             print(stroka_vyvoda)
     else:
-        zapisat_stroki(argumenty.vykhodnoi_fail, naidennye_stroki)
+        try:
+            zapisat_stroki(argumenty.vykhodnoi_fail, naidennye_stroki)
+        except FileNotFoundError:
+            parser.error(
+                f"папки для файла {argumenty.vykhodnoi_fail} не существует, "
+                "найденные строки останутся бездомными"
+            )
         print(f"Строки записаны в файл {argumenty.vykhodnoi_fail}.")
     print(
         f"Найдено строк со словом '{argumenty.slovo}': {len(naidennye_stroki)}"

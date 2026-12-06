@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
+"""Поиск в файле чисел, телефонов, доменных имен и ссылок.
+
+Режимы поиска digits, phones, domains и urls можно указывать в любом
+сочетании. Найденное оформляется блоками по режимам и записывается
+в выходной файл, а если он не указан, печатается в терминал. В конце
+выводится количество найденных значений каждого типа.
+
+Пример запуска:
+    ./task05.py phones urls --vkhodnoi-fail tekst.txt --vykhodnoi-fail o.txt
+"""
 
 import argparse
 import re
-from pathlib import Path
 from typing import Final
 
 REZHIM_CHISEL: Final[str] = "digits"
@@ -24,6 +33,13 @@ PATTERNY_REZHIMOV: Final[dict[str, re.Pattern[str]]] = {
     ),
     REZHIM_SSYLOK: re.compile(r"https?://[^\s<>\"']*[^\s<>\"'.,;:!?)\]]"),
 }
+"""Регулярные выражения для каждого режима поиска.
+
+digits: целые и дробные числа, в том числе отрицательные.
+phones: номера +7XXXXXXXXXX, +7-(XXX)-XXX-XX-XX, XX-XX-XX и XXXXXX.
+domains: доменные имена из латиницы, кроме части email-адреса до собачки.
+urls: ссылки с http:// или https://, без знака препинания в конце.
+"""
 NAZVANIYA_REZHIMOV: Final[dict[str, str]] = {
     REZHIM_CHISEL: "Числа",
     REZHIM_TELEFONOV: "Телефонные номера",
@@ -31,29 +47,28 @@ NAZVANIYA_REZHIMOV: Final[dict[str, str]] = {
     REZHIM_SSYLOK: "Ссылки",
 }
 KODIROVKA_FAILOV: Final[str] = "utf-8"
+REZHIM_ZAPISI: Final[str] = "w"
 KONETS_STROKI: Final[str] = "\n"
-OPISANIE_PROGRAMMY: Final[str] = (
-    "Находит в файле числа, телефоны, домены и ссылки."
-)
+OPISANIE_PROGRAMMY: Final[str] = "Находит в файле числа, телефоны, домены и ссылки."
 EPILOG_SPRAVKI: Final[str] = (
     "Режимы можно перечислить через пробел, программа справится со всеми, "
     "но кофе ей никто не предложил."
 )
-STROKA_HODA_RABOTY: Final[str] = (
-    "Раскладываю находки по полочкам, как в аптеке..."
-)
-
-
-class ArgumentyIzvlecheniya(argparse.Namespace):
-    """Типизированный набор аргументов командной строки."""
-
-    rezhimy: list[str]
-    vkhodnoi_fail: Path
-    vykhodnoi_fail: Path | None
+STROKA_HODA_RABOTY: Final[str] = "Раскладываю находки по полочкам, как в аптеке..."
 
 
 def proverit_rezhim(tekst_rezhima: str) -> str:
-    """Проверяет, что режим один из: digits, phones, domains, urls."""
+    """Проверяет, что режим один из: digits, phones, domains, urls.
+
+    Args:
+        tekst_rezhima: Режим поиска из командной строки.
+
+    Returns:
+        Тот же режим без изменений, если он допустимый.
+
+    Raises:
+        argparse.ArgumentTypeError: Если такого режима нет.
+    """
     if tekst_rezhima not in PATTERNY_REZHIMOV:
         raise argparse.ArgumentTypeError(
             f"режима '{tekst_rezhima}' не существует, выберите из: "
@@ -66,7 +81,16 @@ def proverit_rezhim(tekst_rezhima: str) -> str:
 def naiti_po_rezhimam(
     tekst_faila: str, vybrannye_rezhimy: list[str]
 ) -> dict[str, list[str]]:
-    """Возвращает найденные значения по каждому режиму без повторов."""
+    """Возвращает найденные значения по каждому режиму без повторов.
+
+    Args:
+        tekst_faila: Текст, в котором ведется поиск.
+        vybrannye_rezhimy: Режимы поиска, повторы учитываются один раз.
+
+    Returns:
+        Словарь, где ключ это режим, а значение это список найденного
+        в порядке появления. Порядок ключей совпадает с порядком режимов.
+    """
     return {
         rezhim: PATTERNY_REZHIMOV[rezhim].findall(tekst_faila)
         for rezhim in dict.fromkeys(vybrannye_rezhimy)
@@ -74,12 +98,22 @@ def naiti_po_rezhimam(
 
 
 def oformit_naidennoe(naidennoe_po_rezhimam: dict[str, list[str]]) -> str:
-    """Собирает текст отчета: заголовок каждого режима и значения под ним."""
+    """Собирает текст отчета: заголовок каждого режима и значения под ним.
+
+    Args:
+        naidennoe_po_rezhimam: Словарь режимов и найденных для них значений.
+
+    Returns:
+        Текст отчета, где у каждого режима есть заголовок с количеством,
+        под ним значения по одному в строке, а блоки разделены пустой строкой.
+    """
     bloki_otcheta = [
         KONETS_STROKI.join(
             (
-                f"=== {NAZVANIYA_REZHIMOV[nazvanie_rezhima]} "
-                f"({len(znacheniya)}) ===",
+                (
+                    f"=== {NAZVANIYA_REZHIMOV[nazvanie_rezhima]} "
+                    f"({len(znacheniya)}) ==="
+                ),
                 *znacheniya,
             )
         )
@@ -102,24 +136,23 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--vkhodnoi-fail",
-        type=Path,
         required=True,
         help="файл, в котором ищутся значения",
     )
     parser.add_argument(
         "--vykhodnoi-fail",
-        type=Path,
         help="файл для найденных значений, без него вывод идет в терминал",
     )
-    argumenty = parser.parse_args(namespace=ArgumentyIzvlecheniya())
-    if not argumenty.vkhodnoi_fail.is_file():
+    argumenty = parser.parse_args()
+    try:
+        with open(
+            argumenty.vkhodnoi_fail, encoding=KODIROVKA_FAILOV
+        ) as potok_chteniya:
+            soderzhimoe = potok_chteniya.read()
+    except (FileNotFoundError, IsADirectoryError):
         parser.error(
             f"входной файл не найден: {argumenty.vkhodnoi_fail}, "
             "раскладывать по полочкам нечего"
-        )
-    try:
-        soderzhimoe = argumenty.vkhodnoi_fail.read_text(
-            encoding=KODIROVKA_FAILOV
         )
     except (OSError, UnicodeDecodeError) as oshibka_chteniya:
         parser.error(
@@ -133,9 +166,12 @@ if __name__ == "__main__":
         print(otchet, end="")
     else:
         try:
-            argumenty.vykhodnoi_fail.write_text(
-                otchet, encoding=KODIROVKA_FAILOV
-            )
+            with open(
+                argumenty.vykhodnoi_fail,
+                REZHIM_ZAPISI,
+                encoding=KODIROVKA_FAILOV,
+            ) as potok_zapisi:
+                potok_zapisi.write(otchet)
         except OSError as oshibka_zapisi:
             parser.error(
                 f"не удалось записать файл {argumenty.vykhodnoi_fail}: "
